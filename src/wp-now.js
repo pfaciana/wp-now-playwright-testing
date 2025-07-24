@@ -1,11 +1,11 @@
-import { readdir, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { isAbsolute, basename, dirname, join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { basename, isAbsolute, join, sep } from 'node:path'
-import { createInterface } from 'node:readline'
-import { getWpNowConfig } from '@wp-now/wp-now'
+import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { SupportedPHPVersionsList } from '@php-wasm/universal'
-import isPortReachable from 'is-port-reachable'
-import { getFilesRecursively, getSubDirs, loadJsonFile, rmAll, rmContents } from './common.js'
+import { generateServerFingerprint, rmAll, loadJsonFile, getFlag } from './common.js'
+
 
 let phpVersions
 if (!SupportedPHPVersionsList || !Array.isArray(SupportedPHPVersionsList) || !SupportedPHPVersionsList.length) {
@@ -16,7 +16,7 @@ if (!SupportedPHPVersionsList || !Array.isArray(SupportedPHPVersionsList) || !Su
 		'8.1', // 2021 - 2025
 		'8.2', // 2022 - 2026
 		'8.3', // 2023 - 2027
-		// '8.4', // 2024 - 2028
+		'8.4', // 2024 - 2028
 	]
 } else {
 	phpVersions = [...SupportedPHPVersionsList].sort()
@@ -34,7 +34,8 @@ export const FALLBACK_WP_VERSIONS = {
 	'6.4': '6.4.5', // November 7, 2023
 	'6.5': '6.5.5', // April 2, 2024
 	'6.6': '6.6.2', // July 16, 2024
-	'6.7': '6.7.1', // November 12, 2024
+	'6.7': '6.7.2', // February 11, 2025
+	'6.8': '6.8.2', // July 15, 2025
 	'latest': 'latest',
 }
 
@@ -152,66 +153,19 @@ export const versionParser = (shortcode) => {
 	return { php, wp, port }
 }
 
-async function getBlueprintMigrationSteps(localDir, serverDir, loadFiles = null, localRoot = null) {
-	let steps = []
-
-	if (await readdir(localDir).then(x => x.length).catch(() => false)) {
-		steps.push({
-			'step': 'mkdir',
-			'path': `${serverDir}`.replace(/\\/g, '/'),
-		})
-		const { directories, files } = await getFilesRecursively(localDir)
-		directories.forEach((dir) => {
-			steps.push({
-				'step': 'mkdir',
-				'path': `${serverDir}/${dir}`.replace(/\\/g, '/'),
-			})
-		})
-		Object.entries(files).forEach(([file, content]) => {
-			steps.push({
-				'step': 'writeFile',
-				'path': `${serverDir}/${file}`.replace(/\\/g, '/'),
-				'data': content,
-			})
-		})
-		if (loadFiles) {
-			if (typeof loadFiles === 'string') {
-				loadFiles = loadFiles.split(',')
-			}
-			loadFiles.forEach((loadFile) => {
-				if (existsSync(join(localDir, loadFile))) {
-					steps.push({
-						'step': 'runPHP',
-						'code': `<?php require_once '${serverDir}/${loadFile}';`,
-					})
-				}
-			})
-		}
-	}
-
-	return steps
-}
-
 export async function getWpNowConfigs(shortcodes, options = {}) {
 	if (!shortcodes) {
 		return []
 	}
 
-	let { localRoot, localShare, serverRoot, serverShare, loadFiles, blueprintBaseFile, blueprintFile, skipBrowser, wpVersions } = {
+	let { localRoot, serverRoot, blueprintBaseFile, wpVersions, login } = {
 		...{
 			localRoot: process.cwd(),
-			localShare: '.wp-now/shared',
-			serverRoot: null,
-			serverShare: '.wp-now',
-			loadFiles: null,
-			blueprintBaseFile: '.wp-now/blueprint.base.json',
-			blueprintFile: '.wp-now/blueprint.json',
+			serverRoot: '/wordpress',
+			blueprintBaseFile: '.wp-playground/blueprint.base.json',
 			wpVersions: await getWpVersions(),
-			skipBrowser: true,
+			login: false,
 		}, ...options,
-	}
-	if (!serverRoot) {
-		serverRoot = `${(await getWpNowConfig({ path: localRoot })).documentRoot}/wp-content`
 	}
 
 	if (typeof shortcodes === 'string' || typeof shortcodes === 'number') {
@@ -228,179 +182,143 @@ export async function getWpNowConfigs(shortcodes, options = {}) {
 		} else if (!isValidVersion(wpNowConfig.wp, Object.values(wpVersionsNoLatest))) {
 			wpNowConfig.wp = 'latest'
 		}
-		wpNowConfig.path = localRoot
 		return wpNowConfig
 	}).filter(Boolean)
 
-	if (blueprintFile) {
-		const localDir = join(localRoot, localShare)
-		const serverDir = `${serverRoot}/${serverShare}`
-		const steps = await getBlueprintMigrationSteps(localDir, serverDir, loadFiles, localRoot)
-
-		let blueprint = {}
-		if (blueprintBaseFile) {
-			if (!isAbsolute(blueprintBaseFile)) {
-				blueprintBaseFile = join(localRoot, blueprintBaseFile)
-			}
-			if (existsSync(blueprintBaseFile)) {
-				blueprint = await loadJsonFile(blueprintBaseFile)
-			}
+	let blueprint = {}
+	if (blueprintBaseFile) {
+		if (!isAbsolute(blueprintBaseFile)) {
+			blueprintBaseFile = join(localRoot, blueprintBaseFile)
 		}
-		blueprint.steps ??= []
-		blueprint.steps = [...steps, ...blueprint.steps]
-
-		if (!isAbsolute(blueprintFile)) {
-			blueprintFile = join(localRoot, blueprintFile)
+		if (existsSync(blueprintBaseFile)) {
+			blueprint = await loadJsonFile(blueprintBaseFile)
 		}
-		await writeFile(blueprintFile, JSON.stringify(blueprint, null, 2)).catch(err => console.error('Failed to write blueprint file:', err))
-
-		wpNowConfigs = wpNowConfigs.map((wpNowConfig) => {
-			wpNowConfig.blueprint = blueprintFile
-			return wpNowConfig
-		})
 	}
+	blueprint = await getBlueprintPatch(blueprint, serverRoot, localRoot)
 
-	wpNowConfigs = wpNowConfigs.map((wpNowConfig) => {
-		wpNowConfig.skipBrowser = skipBrowser
-		return wpNowConfig
-	})
+	wpNowConfigs = await Promise.all(
+		wpNowConfigs.map(wpNowConfig => {
+			login && (blueprint.login = login)
+			wpNowConfig.blueprint = JSON.parse(JSON.stringify(blueprint))
+			return getWpNowConfigPatch(wpNowConfig, serverRoot, localRoot)
+		}),
+	)
 
 	return wpNowConfigs
 }
 
-const processExit = (function() {
-	let processed = false
-	return function() {
-		if (!processed && (processed = true)) {
-			if (process.platform === 'win32') {
-				const rl = createInterface({ input: process.stdin, output: process.stdout })
-				rl.on('SIGINT', () => process.emit('SIGINT'))
-				rl.on('exit', () => process.emit('exit'))
-				process.on('exit', () => rl?.close())
+export async function getBlueprintPatch(blueprint, serverDir, localDir) {
+	blueprint ??= {}
+	blueprint.constants ??= {}
+	blueprint.constants.PLAYGROUND_INSTANCE_FINGERPRINT = '{dynamic-per-instance}'
+	blueprint.constants.HEALTH_CHECK_DELAY = '{user-defined}'
+
+	blueprint.steps ??= []
+	blueprint.steps.forEach(step => {
+		if (step.step === 'activatePlugin') {
+			if (Object.keys(step).length === 1 || step.pluginPath === '.') {
+				step.pluginPath = basename(localDir)
+			}
+			if (step.pluginPath && !step.pluginPath.includes('/')) {
+				step.pluginPath = `${serverDir}/wp-content/plugins/${step.pluginPath}`
+			}
+		} else if (step.step === 'activateTheme') {
+			if (Object.keys(step).length === 1 || step.themeFolderName === '.') {
+				step.themeFolderName = basename(localDir)
 			}
 		}
-	}
-})()
+	})
+	blueprint.steps.unshift({
+		step: 'writeFile',
+		path: `${serverDir}/wp-content/mu-plugins/0-fix-auto-login.php`,
+		data: await readFile(join(dirname(fileURLToPath(import.meta.url)), 'php', '0-fix-auto-login.php'), 'utf8'),
+	})
+	blueprint.steps.push({
+		step: 'writeFile',
+		path: `${serverDir}/health-check.php`,
+		data: await readFile(join(dirname(fileURLToPath(import.meta.url)), 'php', 'health-check.php'), 'utf8'),
+	})
 
-export async function preServerSetup(wpNowConfigs, options) {
-	let { reset, clean } = { ...{ reset: false, clean: false }, ...options }
-
-	if (!Array.isArray(wpNowConfigs)) {
-		wpNowConfigs = [wpNowConfigs]
-	}
-
-	if (!wpNowConfigs.length) {
-		return false
-	}
-
-	let activeConfigs = [], ignoredConfigs = []
-	for (const wpNowConfig of wpNowConfigs) {
-		if (await isPortReachable(wpNowConfig.port, { host: 'localhost' })) {
-			ignoredConfigs.push(wpNowConfig)
-			console.log(`Port ${wpNowConfig.port} is in use.`)
-		} else {
-			activeConfigs.push(wpNowConfig)
-		}
-	}
-
-	if (!ignoredConfigs.length) {
-		const wpNowConfig = await getWpNowConfig(activeConfigs[0])
-		if (reset) {
-			console.log(`Resetting ${wpNowConfig.wpContentPath}...`)
-			await rm(wpNowConfig.wpContentPath, { recursive: true, force: true })
-		}
-		if (clean) {
-			processExit()
-			const teardown = async (code) => process.exit(await postServerTeardown(activeConfigs[0], { reset: clean }) ? code : 1)
-			process.on('SIGINT', async () => teardown(0))
-			process.on('exit', async (code) => teardown(code))
-		}
-	}
+	return blueprint
 }
 
-export async function postServerTeardown(wpNowConfigs, options) {
-	let { reset } = { ...{ reset: false }, ...options }
-
-	if (!Array.isArray(wpNowConfigs)) {
-		wpNowConfigs = [wpNowConfigs]
+export async function getWpNowConfigPatch(wpNowConfig, serverDir, localDir) {
+	const playgroundFingerprint = generateServerFingerprint(wpNowConfig.port)
+	const blueprintFilename = join(os.tmpdir(), `wp-playground`, `blueprint_${playgroundFingerprint.replace(/[~]/g, '_').replace(/[.]/g, '-')}.json`)
+	wpNowConfig.blueprint.constants.PLAYGROUND_INSTANCE_FINGERPRINT = playgroundFingerprint
+	wpNowConfig.blueprint.constants.HEALTH_CHECK_DELAY = getFlag('health-check-delay') ?? process.env.HC_DELAY ?? 3
+	if (wpNowConfig?.php) {
+		wpNowConfig.blueprint.preferredVersions ??= {}
+		wpNowConfig.blueprint.preferredVersions.php ??= wpNowConfig.php
+		wpNowConfig.blueprint.preferredVersions.wp ??= wpNowConfig?.wp ?? 'latest'
 	}
-
-	if (!wpNowConfigs.length) {
-		return false
+	if (wpNowConfig?.blueprint?.preferredVersions?.php && !wpNowConfig?.blueprint?.preferredVersions?.wp) {
+		wpNowConfig.blueprint.preferredVersions.wp = 'latest'
 	}
+	await mkdir(dirname(blueprintFilename), { recursive: true })
+	await writeFile(blueprintFilename, JSON.stringify(wpNowConfig.blueprint, null, 4))
+	wpNowConfig.blueprint = blueprintFilename.replaceAll('\\', '/')
+	return wpNowConfig
+}
 
-	const wpNowConfig = await getWpNowConfig(wpNowConfigs[0])
+export function setFlagsForCLI(wpNowConfig) {
+	process.argv.splice(2, process.argv[2]?.startsWith('--') ? 0 : 1, 'server')
 
-	if (reset) {
-		console.log(`Cleaning ${wpNowConfig.wpContentPath}...`)
-		await rm(wpNowConfig.wpContentPath, { recursive: true, force: true })
-	}
+	const overrideKeys = ['php', 'wp', 'port', 'blueprint']
 
-	return true
+	overrideKeys.forEach(prefix => {
+		if (wpNowConfig?.[prefix]) {
+			const flag = `--${prefix}=${wpNowConfig?.[prefix]}`
+			const idx = process.argv.findIndex(item => item.startsWith(`--${prefix}=`))
+			idx > -1 ? process.argv[idx] = flag : process.argv.push(flag)
+		}
+	})
 }
 
 /*
+84-68
 83-67
-82-66
-81-65 *
+82-66 *
+81-65
 80-60
 74-59
 */
 
-export function getWpNowDirs(wpConfig) {
-	const pathParts = wpConfig.wpContentPath.split(sep)
-	const wpContentIndex = pathParts.indexOf('wp-content')
-	const wpNowHiddenDir = pathParts.slice(0, wpContentIndex).join(sep)
-	return {
-		hidden: wpNowHiddenDir,
-		versions: join(wpNowHiddenDir, 'wordpress-versions'),
-		content: join(wpNowHiddenDir, 'wp-content'),
-		full: wpConfig.wpContentPath,
-		basename: basename(wpConfig.wpContentPath),
-		prefix: basename(wpConfig.projectPath),
-	}
-}
+export async function rmWpPlaygroundTempDir(dryRun = false) {
+	const wpPlaygroundDir = join(os.tmpdir(), 'wp-playground')
 
-export async function rmWpNowProjectDirs(wpConfig, dryRun = false) {
-	if (!wpConfig || typeof wpConfig !== 'object') {
-		wpConfig = wpConfig === '*' ? null : wpConfig
-		wpConfig = await getWpNowConfig({ path: wpConfig ?? process.cwd() })
+	if (!existsSync(wpPlaygroundDir.replaceAll('\\', '/'))) {
+		return `None. ( Dir: ${wpPlaygroundDir.replaceAll('\\', '/')} )`
 	}
 
-	if (arguments[0] === '*') {
-		const wpContentDir = getWpNowDirs(wpConfig).content
-		!dryRun && rmContents(wpContentDir)
-		return [wpContentDir + sep + arguments[0]]
-	} else if (wpConfig.mode === 'playground') {
-		!dryRun && rmAll(wpConfig.wpContentPath)
-		return [wpConfig.wpContentPath]
-	} else {
-		const wpNowDirs = getWpNowDirs(wpConfig)
-		const matchingDirs = await getSubDirs(wpNowDirs.content, { pattern: new RegExp(`^${wpNowDirs.prefix}-[a-f0-9]{40}$`) })
-		!dryRun && rmAll(matchingDirs)
-		return matchingDirs
-	}
+	let entries = await readdir(wpPlaygroundDir)
+	entries.unshift(wpPlaygroundDir.replaceAll('\\', '/'))
+
+	!dryRun && await rm(wpPlaygroundDir, { recursive: true, force: true })
+
+	return entries.length ? entries : `None. ( Dir: ${wpPlaygroundDir.replaceAll('\\', '/')} )`
 }
 
 export async function rmWpNowOutdatedWordPress(wpConfig, dryRun = false) {
-	if (!wpConfig || typeof wpConfig !== 'object') {
-		wpConfig = wpConfig === '*' ? null : wpConfig
-		wpConfig = await getWpNowConfig({ path: wpConfig ?? process.cwd() })
-	}
+	const cacheDir = join(os.homedir(), '.wordpress-playground')
 
-	const wpNowDirs = getWpNowDirs(wpConfig)
-	const wpVersionsDir = wpNowDirs.versions
+	const entries = await readdir(cacheDir)
 
 	if (arguments[0] === '*') {
-		!dryRun && rmContents(wpVersionsDir)
-		return [wpVersionsDir + sep + arguments[0]]
+		!dryRun && await rmContents(cacheDir)
+		entries.unshift(cacheDir.replaceAll('\\', '/'))
+		return entries.length > 1 ? entries : `None. ( Dir: ${cacheDir.replaceAll('\\', '/')} )`
 	}
 
-	const allVersionDirs = await getSubDirs(wpVersionsDir, { pattern: /^\d+\.\d+(?:\.\d+)?(?:-(?:RC|beta)-?\d+)?$/ })
-	const currentWpVersions = Object.values(await getWpVersions({ latest: false }))
-	const outdatedVersionDirs = allVersionDirs.filter(dir => !isValidVersion(basename(dir), currentWpVersions, true))
+	const currentVersions = new Set(Object.values(await getWpVersions({ latest: false })))
+	const keepFiles = ['sqlite.zip']
 
-	!dryRun && rmAll(outdatedVersionDirs)
+	const outdatedFiles = entries.filter(file => {
+		if (keepFiles.includes(file)) return false
+		const match = file.match(/^(?:prebuilt-wp-content-for-wp-)?(.+)\.zip$/i)
+		return match && !currentVersions.has(match[1])
+	}).map(file => join(cacheDir, file))
 
-	return outdatedVersionDirs
+	!dryRun && await rmAll(outdatedFiles)
+	return outdatedFiles.length ? outdatedFiles.map(file => file.replaceAll('\\', '/')) : `None. ( Dir: ${cacheDir.replaceAll('\\', '/')} )`
 }

@@ -92,5 +92,4 @@ tests/_data/cache/
 .gitignore
 
 # Project Specific
-blueprint.json
 Makefile

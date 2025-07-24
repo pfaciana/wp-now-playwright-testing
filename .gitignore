@@ -3,7 +3,6 @@
 .vscode
 package-lock.json
 composer.lock
-blueprint.json
 
 # Logs
 logs

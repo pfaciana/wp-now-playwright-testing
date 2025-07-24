@@ -1,8 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
-import fs from 'fs-extra'
-import chokidar from 'chokidar'
+import { join, resolve } from 'node:path'
 
 export const args = process.argv.slice(2)
 
@@ -106,93 +104,55 @@ export async function rmContents(dir) {
 }
 
 export async function loadJsonFile(path, options = 'utf8') {
+	if (typeof path !== 'string') {
+		return path
+	}
+
+	path = resolve(path)
+
+	if (!existsSync(path)) {
+		console.warn(`JSON file: ${path} does not exist. Using empty file object.`)
+		return {}
+	}
+
+	let text
 	try {
-		if (!existsSync(path)) {
-			console.warn(`JSON file: ${path} does not exist. Using empty file object.`)
-			return {}
+		text = await readFile(path, options)
+	} catch (error) {
+		if (error.code === 'ENOENT') {
+			throw new Error(`JSON file not found: ${path}`)
+		} else if (error.code === 'EACCES') {
+			throw new Error(`Permission denied reading JSON file: ${path}. Check file permissions.`)
+		} else if (error.code === 'EISDIR') {
+			throw new Error(`Expected JSON file but found directory: ${path}`)
+		} else {
+			throw new Error(`Failed to read JSON file: ${path}. Error: ${error.message}`)
 		}
-		return JSON.parse(await readFile(path, options))
+	}
+
+	if (!text.trim()) {
+		console.warn(`JSON file: ${path} is empty. Using empty file object.`)
+		return {}
+	}
+
+	let json
+	try {
+		json = JSON.parse(text)
 	} catch (error) {
 		if (error instanceof SyntaxError) {
-			throw new Error(`Invalid JSON in file ${path}: ${error.message}`)
+			const match = error.message.match(/at position (\d+)/)
+			const position = match ? ` at position ${match[1]}` : ''
+			throw new Error(`JSON file contains invalid JSON: ${path}${position}. ${error.message}`)
 		}
-		throw error
+		throw new Error(`Failed to parse JSON: ${path}. Error: ${error.message}`)
 	}
+
+	return json
 }
 
-export function watchAndSync(sourceDir, destinationDir, options = {}) {
-	const { verbose = true, ignoreInitial = true } = options
-
-	const config = { ignoreInitial }
-	const watcher = chokidar.watch(sourceDir, config)
-
-	console.log(`Watching for changes in...`)
-	console.log(`Local:  `, sourceDir)
-	console.log(`Server: `, destinationDir)
-	console.log(` `)
-
-	watcher
-		.on('ready', () => console.log('Initial scan complete. Ready for changes.'))
-		.on('add', async (filePath) => {
-			const relativePath = relative(sourceDir, filePath)
-			const destPath = join(destinationDir, relativePath)
-			try {
-				await fs.ensureDir(dirname(destPath))
-				await fs.copy(filePath, destPath)
-				if (verbose) console.log(`📑🟢 ./${relativePath.replace(/\\/g, '/')}`)
-			} catch (err) {
-				console.error(`Error copying file ${filePath} to ${destPath}:`, err)
-			}
-		})
-		.on('change', async (filePath) => {
-			const relativePath = relative(sourceDir, filePath)
-			const destPath = join(destinationDir, relativePath)
-			try {
-				await fs.ensureDir(dirname(destPath))
-				await fs.copy(filePath, destPath)
-				if (verbose) console.log(`📑🟡 ./${relativePath.replace(/\\/g, '/')}`)
-			} catch (err) {
-				console.error(`Error copying file ${filePath} to ${destPath}:`, err)
-			}
-		})
-		.on('unlink', async (filePath) => {
-			const relativePath = relative(sourceDir, filePath)
-			const destPath = join(destinationDir, relativePath)
-			try {
-				await fs.remove(destPath)
-				if (verbose) console.log(`📑🔴 ./${relativePath.replace(/\\/g, '/')}`)
-			} catch (err) {
-				console.error(`Error removing file ${destPath}:`, err)
-			}
-		})
-		.on('addDir', async (dirPath) => {
-			const relativePath = relative(sourceDir, dirPath)
-			const destPath = join(destinationDir, relativePath)
-			try {
-				await fs.ensureDir(destPath)
-				if (verbose) console.log(`📂🟢 ./${relativePath.replace(/\\/g, '/')}`)
-			} catch (err) {
-				console.error(`Error creating directory ${destPath}:`, err)
-			}
-		})
-		.on('unlinkDir', async (dirPath) => {
-			const relativePath = relative(sourceDir, dirPath)
-			const destPath = join(destinationDir, relativePath)
-			try {
-				await fs.remove(destPath)
-				if (verbose) console.log(`📂🔴 ./${relativePath.replace(/\\/g, '/')}`)
-			} catch (err) {
-				console.error(`Error removing directory ${destPath}:`, err)
-			}
-		})
-		.on('error', (error) => console.error('Watcher error:', error))
-
-	// Handle process termination gracefully
-	process.on('SIGINT', () => {
-		console.log('Stopping the watcher...')
-		watcher.close()
-		process.exit()
-	})
-
-	return watcher
+export function generateServerFingerprint(id) {
+	const timestamp = new Date().toISOString().slice(0,19).replace(/[:]/g,'.').replace(/[T]/g,'~')
+	const key = typeof id === 'object' ? JSON.stringify(id) : (id ?? '')
+	const pid = process.pid
+	return `${timestamp}_${key}_${pid}`
 }

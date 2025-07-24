@@ -38,7 +38,8 @@ export async function rmPlaywrightOldBrowsers(browsers = null, dryRun = false) {
 	}
 
 	!dryRun && rmAll(dirToRemove)
-	return dirToRemove
+	arguments[0] === '*' && dirToRemove.unshift(playwrightDir.replaceAll('\\', '/'))
+	return dirToRemove.length > (browsers ? 0 : 1) ? dirToRemove.map(dir => dir.replaceAll('\\', '/')) : `None. ( Dir: ${playwrightDir.replaceAll('\\', '/')} )`
 }
 
 export function deviceParser(shortcode, validItems) {
@@ -83,14 +84,13 @@ export function deviceParser(shortcode, validItems) {
 }
 
 export function getPlaywrightConfig(wpNowConfigs, webServerCommand, options) {
-	let { devices, validDevices, addMetadata, server, reset, clean } = {
+	let { devices, validDevices, cliFlags, addMetadata, server } = {
 		...{
 			devices: 'chrome',
 			validDevices: allDevices,
+			cliFlags: '',
 			addMetadata: true,
 			server: `http://localhost`,
-			reset: false,
-			clean: false,
 		}, ...options,
 	}
 
@@ -115,18 +115,23 @@ export function getPlaywrightConfig(wpNowConfigs, webServerCommand, options) {
 		})
 	})
 
+	if (cliFlags && cliFlags.trim()) {
+		webServerCommand += (' ' + cliFlags)
+	}
+
 	const webServer = wpNowConfigs.map((wpNowConfig) => {
 		return {
 			command: webServerCommand,
-			url: `${server}:${wpNowConfig.port}`,
+			// Use `/wp-admin/admin-ajax.php` for the Playwright health check
+			// This loads fastest than the main pages and less likely to fail the health check
+			url: `${server}:${wpNowConfig.port}/health-check.php`,
 			env: {
 				WP_NOW: `${JSON.stringify(wpNowConfig)}`,
-				RESET: reset ? 1 : 0,
-				CLEAN: clean ? 1 : 0,
 			},
 			reuseExistingServer: !process.env.CI,
 			stdout: 'pipe',
 			stderr: 'pipe',
+			ignoreHTTPSErrors: true,
 		}
 	}).filter(Boolean)
 

@@ -122,7 +122,7 @@ export function getPlaywrightConfig(wpNowConfigs, webServerCommand, options) {
 	const webServer = wpNowConfigs.map((wpNowConfig) => {
 		return {
 			command: webServerCommand,
-			// Use `/wp-admin/admin-ajax.php` for the Playwright health check
+			// Use `/health-check.php` for the Playwright health check
 			// This loads fastest than the main pages and less likely to fail the health check
 			url: `${server}:${wpNowConfig.port}/health-check.php`,
 			env: {

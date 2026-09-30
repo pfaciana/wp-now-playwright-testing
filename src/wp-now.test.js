@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { versionParser, fetchWordPressVersions, getWpNowConfigs, FALLBACK_WP_VERSIONS } from './wp-now.js'
+import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
 
 describe('versionParser', () => {
 	const testCases = [
@@ -157,14 +157,79 @@ describe('fetchWordPressVersions', () => {
 })
 
 describe('getWpNowConfigs', () => {
-	it('gives the php/wp/port override a blueprint', async () => {
+	beforeEach(() => {
 		global.fetch = vi.fn().mockRejectedValue(new Error('offline'))
 		vi.spyOn(console, 'warn').mockImplementation(() => {})
+	})
+
+	it('gives the php/wp/port override a blueprint', async () => {
 		const override = { php: '8.2', wp: '6.7', port: 8765 }
 
 		const [config] = await getWpNowConfigs(null, { override, blueprintBaseFile: null })
 
 		expect(config).toMatchObject(override)
 		expect(config.blueprint).toMatch(/\.json$/)
+	})
+
+	it('resolves shortcodes and skips an unsupported php version', async () => {
+		const wpVersions = { '6.7': '6.7.9', 'latest': 'latest' }
+
+		const configs = await getWpNowConfigs('8367,1267,84', { wpVersions, blueprintBaseFile: null })
+
+		expect(configs.map(({ php, wp, port }) => ({ php, wp, port }))).toEqual([
+			{ php: '8.3', wp: '6.7.9', port: 8367 },
+			{ php: '8.4', wp: 'latest', port: 8499 },
+		])
+		expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('1267'))
+	})
+})
+
+describe('getBlueprintPatch', () => {
+	it('resolves "." to the project folder and injects the helper files', async () => {
+		const blueprint = await getBlueprintPatch({
+			steps: [{ step: 'activatePlugin', pluginPath: '.' }, { step: 'activateTheme', themeFolderName: '.' }],
+		}, '/wordpress', '/projects/my-plugin')
+
+		expect(blueprint.steps.map(step => step.path ?? step.pluginPath ?? step.themeFolderName)).toEqual([
+			'/wordpress/wp-content/mu-plugins/0-fix-auto-login.php',
+			'/wordpress/wp-content/plugins/my-plugin',
+			'my-plugin',
+			'/wordpress/health-check.php',
+		])
+	})
+})
+
+describe('isValidVersion', () => {
+	const currentVersions = ['6.7.9', '6.8.10']
+	const testCases = [
+		['6.8.10', true],
+		['6.7.9', true],
+		['6.9-RC1', true],
+		['6.9-beta2', true],
+		['7.0-RC1', true],
+		['6.8.11-RC1', true],
+		['6.7.2-RC1', false],
+		['6.5', false],
+		['latest', false],
+	]
+
+	it.each(testCases)('isValidVersion %s is %s', (input, expected) => {
+		expect(isValidVersion(input, currentVersions, true)).toBe(expected)
+	})
+})
+
+describe('setFlagsForCLI', () => {
+	const argv = process.argv
+
+	afterEach(() => { process.argv = argv })
+
+	it('adds the server command and replaces existing flags', () => {
+		process.argv = ['node', 'script', '--php=7.4', '--blueprint=mine.json', '--login']
+
+		setFlagsForCLI({ php: '8.4', wp: null, port: 8499, blueprint: '/tmp/generated.json' })
+
+		expect(process.argv).toEqual([
+			'node', 'script', 'server', '--php=8.4', '--blueprint=/tmp/generated.json', '--login', '--port=8499',
+		])
 	})
 })

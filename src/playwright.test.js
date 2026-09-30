@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deviceParser } from './playwright.js'
+import { deviceParser, getPlaywrightConfig } from './playwright.js'
 
 describe('deviceParser', () => {
 	const devices = [
@@ -69,5 +69,27 @@ describe('deviceParser', () => {
 
 	it.each(testCases)('deviceParser %s to %s', (input, expected) => {
 		expect(deviceParser(input, devices)).toEqual(expected)
+	})
+})
+
+describe('getPlaywrightConfig', () => {
+	it('builds one project per env and device, and one web server per env', () => {
+		const wpNowConfigs = [
+			{ php: '8.4', wp: '6.8.2', port: 8468, blueprint: '/tmp/a.json' },
+			{ php: '8.3', wp: 'latest', port: 8399, blueprint: '/tmp/b.json' },
+		]
+
+		const { projects, webServer } = getPlaywrightConfig(wpNowConfigs, 'serve-cmd', { devices: 'chrome,firefox', cliFlags: '--login' })
+
+		expect(projects.map(project => project.name)).toEqual([
+			'Desktop Chrome php8.4 wp6.8.2', 'Desktop Firefox php8.4 wp6.8.2',
+			'Desktop Chrome php8.3 wplatest', 'Desktop Firefox php8.3 wplatest',
+		])
+		expect(projects[0].use.baseURL).toBe('http://localhost:8468')
+		expect(webServer.map(server => server.url)).toEqual([
+			'http://localhost:8468/health-check.php', 'http://localhost:8399/health-check.php',
+		])
+		expect(webServer[0].command).toBe('serve-cmd --login')
+		expect(JSON.parse(webServer[0].env.WP_NOW)).toEqual(wpNowConfigs[0])
 	})
 })

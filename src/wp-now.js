@@ -301,6 +301,10 @@ export async function rmWpPlaygroundTempDir(dryRun = false) {
 export async function rmWpNowOutdatedWordPress(wpConfig, dryRun = false) {
 	const cacheDir = join(os.homedir(), '.wordpress-playground')
 
+	if (!existsSync(cacheDir)) {
+		return `None. ( Dir: ${cacheDir.replaceAll('\\', '/')} )`
+	}
+
 	const entries = await readdir(cacheDir)
 
 	if (arguments[0] === '*') {

@@ -4,16 +4,12 @@ import { devices as allDevices } from '@playwright/test'
 import { getSubDirs, rmAll } from './common.js'
 
 export async function getPlaywrightDir() {
-	try {
-		const { registryDirectory } = await import('playwright-core/lib/server/registry/index')
-		return registryDirectory
-	} catch (error) {
-		let cacheDirectory
-		if (process.platform === 'win32') cacheDirectory = process.env.LOCALAPPDATA || join(os.homedir(), 'AppData', 'Local')
-		else if (process.platform === 'darwin') cacheDirectory = join(os.homedir(), 'Library', 'Caches')
-		else cacheDirectory = process.env.XDG_CACHE_HOME || join(os.homedir(), '.cache')
-		return join(cacheDirectory, 'ms-playwright')
-	}
+	if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH
+	let cacheDirectory
+	if (process.platform === 'win32') cacheDirectory = process.env.LOCALAPPDATA || join(os.homedir(), 'AppData', 'Local')
+	else if (process.platform === 'darwin') cacheDirectory = join(os.homedir(), 'Library', 'Caches')
+	else cacheDirectory = process.env.XDG_CACHE_HOME || join(os.homedir(), '.cache')
+	return join(cacheDirectory, 'ms-playwright')
 }
 
 export async function rmPlaywrightOldBrowsers(browsers = null, dryRun = false) {

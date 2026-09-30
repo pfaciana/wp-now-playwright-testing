@@ -14,7 +14,8 @@ export const hasFlag = (function() {
 export const setFlag = function(args) {
 	const result = {}, parsed = {}
 	args.forEach(function(arg) {
-		let [k, v = 'true'] = arg.split('=')
+		let [k, ...rest] = arg.split('=')
+		let v = rest.length ? rest.join('=') : 'true'
 		let pv = v
 		k = k.replace(/^-+/, '')
 		try { pv = JSON.parse(v) } catch (e) {}

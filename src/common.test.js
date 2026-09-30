@@ -16,6 +16,7 @@ describe('setFlag', () => {
 		'flag with version value': [['php=8.0'], 'php', 8, '8.0'],
 		'flag with version value as string': [['php="8.0"'], 'php', '8.0', '"8.0"'],
 		'multiple flags': [['debug=true', 'port=3000', 'name=test'], 'port', 3000, '3000'],
+		'flag with = in value': [['cmd=a=b'], 'cmd', 'a=b', 'a=b'],
 		'flag with JSON value': [
 			['config={"host":"localhost","port":8080}'],
 			'config',

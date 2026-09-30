@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { isAbsolute, basename, dirname, join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
-import { generateServerFingerprint, rmAll, loadJsonFile, getFlag } from './common.js'
+import { generateServerFingerprint, rmAll, rmContents, loadJsonFile, getFlag } from './common.js'
 
 // https://www.php.net/supported-versions.php
 let phpVersions = [

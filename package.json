@@ -52,11 +52,15 @@
 		}
 	},
 	"peerDependencies": {
+		"@php-wasm/universal": "^1.2.2",
 		"@playwright/test": "*",
 		"@wp-playground/cli": "^1.2.2",
 		"cross-env": "*"
 	},
 	"peerDependenciesMeta": {
+		"@php-wasm/universal": {
+			"optional": true
+		},
 		"@wp-playground/cli": {
 			"optional": false
 		},

@@ -3,24 +3,23 @@ import { fileURLToPath } from 'node:url'
 import { isAbsolute, basename, dirname, join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
-import { SupportedPHPVersionsList } from '@php-wasm/universal'
 import { generateServerFingerprint, rmAll, loadJsonFile, getFlag } from './common.js'
 
-
-let phpVersions
-if (!SupportedPHPVersionsList || !Array.isArray(SupportedPHPVersionsList) || !SupportedPHPVersionsList.length) {
-	// https://www.php.net/supported-versions.php
-	phpVersions = [
-		'7.4', // 2019 - 2022
-		'8.0', // 2020 - 2023
-		'8.1', // 2021 - 2025
-		'8.2', // 2022 - 2026
-		'8.3', // 2023 - 2027
-		'8.4', // 2024 - 2028
-	]
-} else {
-	phpVersions = [...SupportedPHPVersionsList].sort()
-}
+// https://www.php.net/supported-versions.php
+let phpVersions = [
+	'7.4', // 2019 - 2022
+	'8.0', // 2020 - 2023
+	'8.1', // 2021 - 2025
+	'8.2', // 2022 - 2026
+	'8.3', // 2023 - 2027
+	'8.4', // 2024 - 2028
+]
+try {
+	const { SupportedPHPVersionsList } = await import('@php-wasm/universal')
+	if (Array.isArray(SupportedPHPVersionsList) && SupportedPHPVersionsList.length) {
+		phpVersions = [...SupportedPHPVersionsList].sort()
+	}
+} catch {}
 
 // https://wordpress.org/download/releases/ (with RC and beta)
 // https://wordpress.org/documentation/article/wordpress-versions/

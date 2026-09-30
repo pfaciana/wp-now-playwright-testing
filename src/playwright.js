@@ -27,7 +27,7 @@ export async function rmPlaywrightOldBrowsers(browsers = null, dryRun = false) {
 			const browser = `${browserBase}${suffix}`
 			const matchingDirs = await getSubDirs(playwrightDir, { pattern: new RegExp(`^(${browser})-(\\d+)$`), absolutePath: false })
 			if (arguments[0] === '*') {
-				dirToRemove = [...dirToRemove, ...matchingDirs]
+				dirToRemove = [...dirToRemove, ...matchingDirs.map(dir => join(playwrightDir, dir))]
 			} else if (matchingDirs.length > 1) {
 				const allVersions = matchingDirs.map(version => parseInt(version.replace(`${browser}-`, '')))
 				const maxVersion = Math.max(...allVersions)
@@ -37,7 +37,7 @@ export async function rmPlaywrightOldBrowsers(browsers = null, dryRun = false) {
 		}
 	}
 
-	!dryRun && rmAll(dirToRemove)
+	!dryRun && await rmAll(dirToRemove)
 	arguments[0] === '*' && dirToRemove.unshift(playwrightDir.replaceAll('\\', '/'))
 	return dirToRemove.length > (browsers ? 0 : 1) ? dirToRemove.map(dir => dir.replaceAll('\\', '/')) : `None. ( Dir: ${playwrightDir.replaceAll('\\', '/')} )`
 }

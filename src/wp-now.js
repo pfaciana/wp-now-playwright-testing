@@ -173,6 +173,7 @@ export async function getWpNowConfigs(shortcodes, options = {}) {
 	let wpNowConfigs = shortcodes.map((versions) => {
 		const wpNowConfig = versionParser(versions)
 		if (!wpNowConfig || !(phpVersions.includes(wpNowConfig.php))) {
+			console.warn(`Skipped invalid or unsupported PHP version shortcode: ${versions}\n`)
 			return false
 		}
 		const { latest: removedKey, ...wpVersionsNoLatest } = wpVersions

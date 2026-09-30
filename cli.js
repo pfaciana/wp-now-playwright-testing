@@ -11,7 +11,7 @@ async function routeCommand() {
 		await import(`./bin/${command}.js`)
 	} catch (error) {
 		if (error.code === 'ERR_MODULE_NOT_FOUND') {
-			console.error(`Command '${command}' not found. Available commands are in ./bin/`)
+			console.error(`Command '${command}' not found. Available commands are in ./bin/\n${error.message}`)
 		} else {
 			console.error('Error executing command:', error.message)
 		}

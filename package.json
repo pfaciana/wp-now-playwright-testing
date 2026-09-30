@@ -79,7 +79,6 @@
 		"vitest": "^2"
 	},
 	"dependencies": {
-		"is-port-reachable": "^4.0",
-		"yargs": "^17.7.2"
+		"is-port-reachable": "^4.0"
 	}
 }

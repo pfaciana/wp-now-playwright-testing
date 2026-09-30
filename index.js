@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { getFlag } from './src/common.js'
+import { getFlag, getBooleanInput } from './src/common.js'
 import { getPlaywrightConfig as setPlaywrightConfig } from './src/playwright.js'
 import { setFlagsForCLI, getWpNowConfigs as setWpNowConfigs } from './src/wp-now.js'
 
@@ -8,7 +8,7 @@ const USE_FLAGS = process.env.USE_FLAGS ?? null
 const PHP = getFlag('php', null, false) ?? process.env.PHP ?? null
 const WP = getFlag('wp', null, false) ?? process.env.WP ?? null
 const PORT = getFlag('port') ?? process.env.PORT ?? null
-const LOGIN = getFlag('login') ?? process.env.LOGIN ?? null
+const LOGIN = getFlag('login') ?? getBooleanInput(process.env.LOGIN)
 
 const USE_VERSIONS = getFlag('versions') ?? process.env.USE_VERSIONS ?? ((PHP || WP || PORT) ? null : '84')
 const USE_BROWSERS = getFlag('browsers') ?? process.env.USE_BROWSERS ?? 'chrome'

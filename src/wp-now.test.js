@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { versionParser, fetchWordPressVersions, FALLBACK_WP_VERSIONS } from './wp-now.js'
+import { versionParser, fetchWordPressVersions, getWpNowConfigs, FALLBACK_WP_VERSIONS } from './wp-now.js'
 
 describe('versionParser', () => {
 	const testCases = [
@@ -153,5 +153,18 @@ describe('fetchWordPressVersions', () => {
 		const result = await fetchWordPressVersions()
 
 		expect(result.latest).toBe('latest')
+	})
+})
+
+describe('getWpNowConfigs', () => {
+	it('gives the php/wp/port override a blueprint', async () => {
+		global.fetch = vi.fn().mockRejectedValue(new Error('offline'))
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+		const override = { php: '8.2', wp: '6.7', port: 8765 }
+
+		const [config] = await getWpNowConfigs(null, { override, blueprintBaseFile: null })
+
+		expect(config).toMatchObject(override)
+		expect(config.blueprint).toMatch(/\.json$/)
 	})
 })

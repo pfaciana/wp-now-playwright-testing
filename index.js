@@ -31,6 +31,8 @@ const getWpNowConfigs = (function() {
 				blueprintBaseFile: BASE_BLUEPRINT_FILE,
 				login: LOGIN,
 				cliFlags: USE_FLAGS,
+				// 9400 is the default port of `@wp-playground/cli`
+				override: (PHP || WP || PORT) ? { php: PHP, wp: WP, port: PORT ?? 9400 } : null,
 			}, ...options,
 		}
 
@@ -38,13 +40,6 @@ const getWpNowConfigs = (function() {
 			return wpNowConfigs
 		}
 		let tmpWpNowConfigs = await setWpNowConfigs(versions, wpConfigOptions)
-		if (PHP || WP || PORT) {
-			tmpWpNowConfigs.unshift({
-				php: PHP,
-				wp: WP,
-				port: PORT,
-			})
-		}
 		return setCache ? (wpNowConfigs = tmpWpNowConfigs) : tmpWpNowConfigs
 	}
 })()

@@ -157,17 +157,19 @@ export const versionParser = (shortcode) => {
 }
 
 export async function getWpNowConfigs(shortcodes, options = {}) {
-	if (!shortcodes) {
+	if (!shortcodes && !options.override) {
 		return []
 	}
+	shortcodes ||= []
 
-	let { localRoot, serverRoot, blueprintBaseFile, wpVersions, login } = {
+	let { localRoot, serverRoot, blueprintBaseFile, wpVersions, login, override } = {
 		...{
 			localRoot: process.cwd(),
 			serverRoot: '/wordpress',
 			blueprintBaseFile: '.wp-playground/blueprint.base.json',
 			wpVersions: await getWpVersions(),
 			login: false,
+			override: null,
 		}, ...options,
 	}
 
@@ -188,6 +190,7 @@ export async function getWpNowConfigs(shortcodes, options = {}) {
 		}
 		return wpNowConfig
 	}).filter(Boolean)
+	override && wpNowConfigs.unshift(override)
 
 	let blueprint = {}
 	if (blueprintBaseFile) {

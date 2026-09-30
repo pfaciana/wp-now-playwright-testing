@@ -22,7 +22,7 @@ function playground_manage_instance_fingerprint ()
 		];
 		foreach ( $prefixes as $prefix ) {
 			foreach ( $_COOKIE as $cookie_name_key => $cookie_value ) {
-				if ( str_starts_with( $cookie_name_key, $prefix ) ) {
+				if ( strncmp( $cookie_name_key, $prefix, strlen( $prefix ) ) === 0 ) {
 					setcookie( $cookie_name_key, '', time() - 3600, '/' );
 					unset( $_COOKIE[$cookie_name_key] );
 				}

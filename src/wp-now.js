@@ -13,6 +13,7 @@ let phpVersions = [
 	'8.2', // 2022 - 2026
 	'8.3', // 2023 - 2027
 	'8.4', // 2024 - 2028
+	'8.5', // 2025 - 2029
 ]
 try {
 	const { SupportedPHPVersionsList } = await import('@php-wasm/universal')
@@ -24,17 +25,20 @@ try {
 // https://wordpress.org/download/releases/ (with RC and beta)
 // https://wordpress.org/documentation/article/wordpress-versions/
 export const FALLBACK_WP_VERSIONS = {
-	'4.9': '4.9.26', // November 15, 2017
-	'5.9': '5.9.10', // January 25, 2022
-	'6.0': '6.0.9', // May 24, 2022
-	'6.1': '6.1.7', // November 1, 2022
-	'6.2': '6.2.6', // March 29, 2023
-	'6.3': '6.3.5', // August 8, 2023
-	'6.4': '6.4.5', // November 7, 2023
-	'6.5': '6.5.5', // April 2, 2024
-	'6.6': '6.6.2', // July 16, 2024
-	'6.7': '6.7.2', // February 11, 2025
-	'6.8': '6.8.2', // July 15, 2025
+	'4.9': '4.9.33', // November 15, 2017
+	'5.9': '5.9.18', // January 25, 2022
+	'6.0': '6.0.16', // May 24, 2022
+	'6.1': '6.1.14', // November 1, 2022
+	'6.2': '6.2.13', // March 29, 2023
+	'6.3': '6.3.12', // August 8, 2023
+	'6.4': '6.4.12', // November 7, 2023
+	'6.5': '6.5.12', // April 2, 2024
+	'6.6': '6.6.9', // July 16, 2024
+	'6.7': '6.7.9', // November 12, 2024
+	'6.8': '6.8.10', // April 15, 2025
+	'6.9': '6.9.9', // December 2, 2025
+	'7.0': '7.0.6', // May 20, 2026
+	'7.1': '7.1.2', // August 19, 2026
 	'latest': 'latest',
 }
 

@@ -84,24 +84,12 @@ export async function rmAll(items) {
 	if (!Array.isArray(items)) {
 		items = [items]
 	}
-	try {
-		await Promise.all(items.map(item => rm(item, { recursive: true, force: true })))
-	} catch (error) {
-		throw error
-	}
+	await Promise.all(items.map(item => rm(item, { recursive: true, force: true })))
 }
 
 export async function rmContents(dir) {
-	try {
-		const entries = await readdir(dir)
-		const deletePromises = entries.map(async (entry) => {
-			const filePath = join(dir, entry)
-			await rm(filePath, { recursive: true, force: true })
-		})
-		await Promise.all(deletePromises)
-	} catch (error) {
-		throw error
-	}
+	const entries = await readdir(dir)
+	await Promise.all(entries.map(entry => rm(join(dir, entry), { recursive: true, force: true })))
 }
 
 export async function loadJsonFile(path, options = 'utf8') {

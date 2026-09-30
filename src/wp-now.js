@@ -98,7 +98,7 @@ export async function fetchWordPressVersions(options = {}) {
 	}
 }
 
-export function isValidVersion(version, currentVersions, quite = false) {
+export function isValidVersion(version, currentVersions, quiet = false) {
 	version = /^\d+\.\d+$/.test(version) ? `${version}.0` : version
 	const versionLC = version.toLowerCase()
 
@@ -117,7 +117,7 @@ export function isValidVersion(version, currentVersions, quite = false) {
 	}
 
 	const isValid = Object.values(prefixes).some(prefix => versionLC.startsWith(prefix.toLowerCase()))
-	if (!quite && !isValid && (versionLC && versionLC !== 'latest')) {
+	if (!quiet && !isValid && (versionLC && versionLC !== 'latest')) {
 		console.warn(`Outdated or invalid version: ${version}\n`)
 	}
 	return isValid

@@ -133,7 +133,7 @@ export function getPlaywrightConfig(wpNowConfigs, webServerCommand, options) {
 			stderr: 'pipe',
 			ignoreHTTPSErrors: true,
 		}
-	}).filter(Boolean)
+	})
 
 	return { projects, webServer }
 }

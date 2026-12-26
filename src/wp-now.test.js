@@ -1,5 +1,6 @@
+import { readFile, rm } from 'node:fs/promises'
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, setHealthCheck, startServer, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
+import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, getWpNowConfigPatch, setHealthCheck, startServer, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
 
 const cli = vi.hoisted(() => ({ argv: null, server: { playground: { writeFile: vi.fn() } } }))
 vi.mock('@wp-playground/cli', () => ({
@@ -203,6 +204,68 @@ describe('getBlueprintPatch', () => {
 			'/wordpress/wp-content/plugins/my-plugin',
 			'my-plugin',
 		])
+	})
+})
+
+/*
+Which PHP version does the server run? The Playground CLI ignores --php when it gets a Blueprint file,
+so the version must be correct inside the file that getWpNowConfigPatch() writes.
+
+| Decision in code                  | Rows                                                      |
+|-----------------------------------|-----------------------------------------------------------|
+| a PHP version is requested        | text, "true" (reject later) / null, undefined, '', false  |
+| base has preferredVersions        | object, {} / missing, null                                |
+| base has a php                    | older, newer, same, number / missing, null                |
+| base has a wp                     | text / missing, ''                                        |
+| a WordPress version is requested  | text, "latest", RC / null                                 |
+| php is known but wp is not        | wp becomes "latest"                                       |
+*/
+describe('getWpNowConfigPatch', () => {
+	const testCases = {
+		// Obvious use
+		'requested versions go into an empty blueprint': [undefined, '8.4', '6.8.13', { php: '8.4', wp: '6.8.13' }],
+		'requested php and latest wordpress go into an empty blueprint': [undefined, '8.4', 'latest', { php: '8.4', wp: 'latest' }],
+		'requested php replaces an older php in the base blueprint': [{ php: '8.3', wp: 'latest' }, '8.4', 'latest', { php: '8.4', wp: 'latest' }],
+		'requested php replaces a newer php in the base blueprint': [{ php: '8.4', wp: 'latest' }, '8.3', 'latest', { php: '8.3', wp: 'latest' }],
+		'base blueprint php stays when no php is requested': [{ php: '8.3', wp: '6.8' }, null, null, { php: '8.3', wp: '6.8' }],
+
+		// Overrides
+		'--php alone uses latest wordpress': [undefined, '8.4', null, { php: '8.4', wp: 'latest' }],
+		'--wp alone adds nothing, the cli reads --wp itself': [undefined, null, '6.8', undefined],
+		'--wp alone keeps the base blueprint php': [{ php: '8.3', wp: 'latest' }, null, '6.8', { php: '8.3', wp: 'latest' }],
+		'--port alone adds nothing': [undefined, null, null, undefined],
+		'base blueprint wp stays, the cli reads --wp itself': [{ php: '8.3', wp: '6.7' }, '8.4', '6.8', { php: '8.4', wp: '6.7' }],
+
+		// Edge cases
+		'empty preferredVersions gets the requested versions': [{}, '8.4', '6.8', { php: '8.4', wp: '6.8' }],
+		'empty preferredVersions stays empty when nothing is requested': [{}, null, null, {}],
+		'base blueprint with only wp gets the requested php': [{ wp: '6.7' }, '8.4', null, { php: '8.4', wp: '6.7' }],
+		'base blueprint with only php gets the requested wp': [{ php: '8.3' }, '8.4', '6.8', { php: '8.4', wp: '6.8' }],
+		'base blueprint with only php gets latest when nothing is requested': [{ php: '8.3' }, null, null, { php: '8.3', wp: 'latest' }],
+
+		// Invalid values
+		'empty text is not a requested php': [{ php: '8.3', wp: 'latest' }, '', null, { php: '8.3', wp: 'latest' }],
+		'undefined is not a requested php': [{ php: '8.3', wp: 'latest' }, undefined, null, { php: '8.3', wp: 'latest' }],
+		'false is not a requested php': [{ php: '8.3', wp: 'latest' }, false, null, { php: '8.3', wp: 'latest' }],
+		'--php with no value passes "true", so the cli can reject it': [{ php: '8.3', wp: 'latest' }, 'true', null, { php: 'true', wp: 'latest' }],
+		'null preferredVersions gets the requested versions': [null, '8.4', '6.8', { php: '8.4', wp: '6.8' }],
+
+		// Hidden bugs
+		'null php in the base blueprint gets the requested php': [{ php: null, wp: 'latest' }, '8.4', null, { php: '8.4', wp: 'latest' }],
+		'php as a number in the base blueprint is replaced': [{ php: 8.3, wp: 'latest' }, '8.4', null, { php: '8.4', wp: 'latest' }],
+		'empty wp in the base blueprint becomes latest': [{ php: '8.3', wp: '' }, '8.4', '6.8', { php: '8.4', wp: 'latest' }],
+		'release candidate text does not change': [undefined, '8.4', '7.3-RC1', { php: '8.4', wp: '7.3-RC1' }],
+		'other preferredVersions keys stay': [{ php: '8.3', wp: 'latest', note: 'mine' }, '8.4', null, { php: '8.4', wp: 'latest', note: 'mine' }],
+	}
+
+	it.each(Object.entries(testCases))('%s', async (name, [preferredVersions, php, wp, expected]) => {
+		const blueprint = { constants: {}, preferredVersions }
+
+		const config = await getWpNowConfigPatch({ php, wp, port: 8499, blueprint })
+
+		const written = JSON.parse(await readFile(config.blueprint, 'utf8'))
+		await rm(config.blueprint)
+		expect(written.preferredVersions).toEqual(expected)
 	})
 })
 

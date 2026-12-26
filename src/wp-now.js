@@ -265,7 +265,7 @@ export async function getWpNowConfigPatch(wpNowConfig, serverDir, localDir) {
 	wpNowConfig.blueprint.constants.PLAYGROUND_INSTANCE_FINGERPRINT = playgroundFingerprint
 	if (wpNowConfig?.php) {
 		wpNowConfig.blueprint.preferredVersions ??= {}
-		wpNowConfig.blueprint.preferredVersions.php ??= wpNowConfig.php
+		wpNowConfig.blueprint.preferredVersions.php = wpNowConfig.php
 		wpNowConfig.blueprint.preferredVersions.wp ??= wpNowConfig?.wp ?? 'latest'
 	}
 	if (wpNowConfig?.blueprint?.preferredVersions?.php && !wpNowConfig?.blueprint?.preferredVersions?.wp) {

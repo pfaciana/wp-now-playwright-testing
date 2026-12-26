@@ -193,6 +193,76 @@ describe('getWpNowConfigs', () => {
 	})
 })
 
+/*
+Which PHP versions can a shortcode use? The list comes from @php-wasm/universal, which matches the installed
+Playground CLI. If that package does not load, the fallback list applies. It must hold only versions that
+Playground CLI 1.x can run.
+
+| Decision in code            | Rows                                                         |
+|-----------------------------|--------------------------------------------------------------|
+| the package loads           | yes / no                                                     |
+| the package list is usable  | filled array / empty array, text, object, undefined, null    |
+| the version is in the list  | first, middle, last / one below, one above                   |
+*/
+describe('supported php versions', () => {
+	const notInstalled = () => { throw new Error('not installed') }
+	const packageList = (SupportedPHPVersionsList) => () => ({ SupportedPHPVersionsList })
+	const testCases = {
+		// Obvious use: the package is not installed, so the fallback list applies
+		'fallback has the default php 8.4': [notInstalled, '84', '8.4'],
+		'fallback has php 8.3': [notInstalled, '83', '8.3'],
+		'fallback has php 8.2': [notInstalled, '82', '8.2'],
+		'fallback has php 8.1': [notInstalled, '81', '8.1'],
+		'fallback has php 8.0': [notInstalled, '80', '8.0'],
+
+		// Overrides: the package list replaces the fallback list
+		'package list adds php 8.5': [packageList(['8.5', '8.4']), '85', '8.5'],
+		'package list adds php 7.2': [packageList(['8.4', '7.2']), '72', '7.2'],
+		'package list removes php 8.3': [packageList(['8.5', '8.4']), '83', undefined],
+		'package list with one version has that version': [packageList(['8.4']), '84', '8.4'],
+		'package list with one version has no other version': [packageList(['8.4']), '82', undefined],
+
+		// Edge cases: the two ends of the fallback list
+		'fallback starts at php 7.4': [notInstalled, '74', '7.4'],
+		'fallback has no php 7.3': [notInstalled, '73', undefined],
+		'fallback has no php 8.5, playground cli 1.x cannot run it': [notInstalled, '85', undefined],
+		'fallback has no php 8.6, playground cli 1.x cannot run it': [notInstalled, '86', undefined],
+		'fallback also checks the php of a full shortcode': [notInstalled, '8568', undefined],
+
+		// Invalid values: a package list that is not usable
+		'empty package list uses the fallback': [packageList([]), '84', '8.4'],
+		'undefined package list uses the fallback': [packageList(undefined), '84', '8.4'],
+		'null package list uses the fallback': [packageList(null), '84', '8.4'],
+		'text package list uses the fallback': [packageList('8.5'), '84', '8.4'],
+		'object package list uses the fallback': [packageList({ 0: '8.5' }), '84', '8.4'],
+
+		// Hidden bugs
+		'read-only package list works': [packageList(Object.freeze(['8.5', '8.4'])), '84', '8.4'],
+		'unsorted package list works': [packageList(['7.4', '8.5', '8.0']), '80', '8.0'],
+		'package without the list uses the fallback': [() => ({}), '84', '8.4'],
+		'empty package list does not allow php 8.5': [packageList([]), '85', undefined],
+		'numbers in the package list do not match': [packageList([8.4]), '84', undefined],
+	}
+
+	beforeEach(() => {
+		vi.resetModules()
+		global.fetch = vi.fn().mockRejectedValue(new Error('offline'))
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+	})
+
+	afterEach(() => { vi.doUnmock('@php-wasm/universal') })
+
+	it.each(Object.entries(testCases))('%s', async (name, [universal, shortcode, expected]) => {
+		vi.doMock('@php-wasm/universal', universal)
+		const { getWpNowConfigs } = await import('./wp-now.js')
+
+		const [config] = await getWpNowConfigs(shortcode, { blueprintBaseFile: null })
+
+		config && await rm(config.blueprint)
+		expect(config?.php).toBe(expected)
+	})
+})
+
 describe('getBlueprintPatch', () => {
 	it('resolves "." to the project folder and injects the auto-login fix', async () => {
 		const blueprint = await getBlueprintPatch({

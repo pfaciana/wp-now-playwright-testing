@@ -5,6 +5,8 @@ import { existsSync } from 'node:fs'
 import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { generateServerFingerprint, rmAll, rmContents, loadJsonFile } from './common.js'
 
+// Fallback list, used only when `@php-wasm/universal` is not installed.
+// Add a version only if the Playground CLI can run it. The newest PHP in CLI 1.x is 8.4.
 // https://www.php.net/supported-versions.php
 let phpVersions = [
 	'7.4', // 2019 - 2022
@@ -13,7 +15,6 @@ let phpVersions = [
 	'8.2', // 2022 - 2026
 	'8.3', // 2023 - 2027
 	'8.4', // 2024 - 2028
-	'8.5', // 2025 - 2029
 ]
 try {
 	const { SupportedPHPVersionsList } = await import('@php-wasm/universal')

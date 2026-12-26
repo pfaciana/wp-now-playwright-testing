@@ -11,7 +11,7 @@
 	},
 	"scripts": {
 		"serve": "wp-now-serve",
-		"serve:env": "cross-env USE_VERSIONS=8266,8367,8468 wp-now-serve --auto-mount",
+		"serve:env": "cross-env USE_VERSIONS=8472,8471,8372 wp-now-serve --auto-mount",
 		"serve:arg": "wp-now-serve --versions=8367 --auto-mount --debug --login --mount=.wp-playground/demo:/wordpress/wp-content/plugins/demo",
 		"serve:playwright": "wp-now-serve-playwright",
 		"serve:playwright:env": "cross-env WP_NOW=\"{\\\"php\\\":\\\"8.4\\\"\"} wp-now-serve-playwright --login",

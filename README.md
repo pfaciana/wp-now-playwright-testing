@@ -45,7 +45,7 @@ export default defineConfig(config)
 2. Run your Playwright tests with additional environment variables...
 
 ```bash
-cross-env USE_VERSIONS=8468,8367,8266 USE_BROWSERS=chrome,firefox,safari npx playwright test -c playwright.config.js
+cross-env USE_VERSIONS=8472,8471,8372 USE_BROWSERS=chrome,firefox,safari npx playwright test -c playwright.config.js
 ```
 
 This command uses `cross-env` to set environment variables, but you can set the environment variables any way you'd like. This will spin up multiple environments at once and test them based on your project's Playwright tests. If you don't add the environment variables, it will default to just Chrome with PHP 8.4 and the latest version of WordPress (shortcode `84`, which resolves to port `8499`). For a better understanding of the customizations via environment variables, we'll need to go over some of the basics of how this works, as seen in the next section.
@@ -76,11 +76,11 @@ But, there is one additional optional argument (this is not supported in `@wp-pl
 
 - `--versions=<versions[]>`: Comma-delimited set of custom shortcodes to launch multiple environments at once
 
-An example of a `--versions` value is `81651234,8266,83` which gets converted to three environments...
+An example of a `--versions` value is `83721234,8471,84` which gets converted to three environments...
 
-* `81651234` = PHP: `8.1`, WordPress: `6.5` and Port: `1234`
-* `8266` = PHP: `8.2`, WordPress: `6.6` and Port: `8266`
-* `83` = PHP: `8.3`, WordPress: `Latest` and Port: `8399`
+* `83721234` = PHP: `8.3`, WordPress: `7.2` and Port: `1234`
+* `8471` = PHP: `8.4`, WordPress: `7.1` and Port: `8471`
+* `84` = PHP: `8.4`, WordPress: `Latest` and Port: `8499`
 
 ...they all get spun up with that single command.
 
@@ -95,8 +95,8 @@ Let's explain how `--versions` shortcodes work...
   - If missing, defaults to PHP and WP versions concatenated
     - Missing WordPress version defaults to the number 99 (as seen above)
 - RC and beta versions have exceptions
-  - You must use the full version (i.e. `6.7.1-RC1`) in replacement of the 3rd and 4th digits
-    - e.g. `836.7.1-RC1` or `806.7-beta3`
+  - You must use the full version (i.e. `7.3-RC1`) in replacement of the 3rd and 4th digits
+    - e.g. `847.3-RC1` or `837.3-beta1`
   - The release candidate or beta version MUST be the latest option available
     - If you need an outdated version of WordPress, you must use the previous `--wp` flag
 
@@ -188,8 +188,8 @@ You may want to run simulation mode `--simulate` first, to see what will actuall
 {
 	"scripts": {
 		"serve": "wp-now-serve",
-		"serve:env": "cross-env USE_VERSIONS=8165,8367,8266 wp-now-serve",
-		"serve:args": "wp-now-serve --versions=8165,8367,8266"
+		"serve:env": "cross-env USE_VERSIONS=8472,8471,8372 wp-now-serve",
+		"serve:args": "wp-now-serve --versions=8472,8471,8372"
 	}
 }
 ```
@@ -215,7 +215,7 @@ There is a third option that is less flexible. You can configure its usage direc
 import { defineConfig } from '@playwright/test'
 import { getPlaywrightConfig, getWpNowConfigs } from 'wp-now-playwright-testing'
 
-await getWpNowConfigs({ versions: '8468,8367,8266' })
+await getWpNowConfigs({ versions: '8472,8471,8372' })
 const { projects, webServer } = await getPlaywrightConfig({ browsers: 'chrome,firefox,safari' })
 
 /* You can modify projects or webServer here for additional control */
@@ -249,7 +249,7 @@ wp-now-serve
 wp-now-serve --php=8.4 --wp=6.8
 
 # Start multiple environments using version shortcodes
-wp-now-serve --versions=8468,8367,8266
+wp-now-serve --versions=8472,8471,8372
 ```
 
 #### `wp-now-clean`
@@ -306,7 +306,7 @@ export default defineConfig(config)
 Run your Playwright tests with environment variables set
 
 ```bash
-cross-env USE_VERSIONS=8367,8266,8165 USE_BROWSERS=chrome,firefox,safari USE_FLAGS="--auto-mount --login" npx playwright test
+cross-env USE_VERSIONS=8472,8471,8372 USE_BROWSERS=chrome,firefox,safari USE_FLAGS="--auto-mount --login" npx playwright test
 ```
 
 That's it, you're done!

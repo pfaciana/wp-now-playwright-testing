@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
+import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, setHealthCheck, startServer, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
+
+const cli = vi.hoisted(() => ({ argv: null, server: { playground: { writeFile: vi.fn() } } }))
+vi.mock('@wp-playground/cli', () => ({
+	parseOptionsAndRunCLI: vi.fn(async () => {
+		cli.argv = [...process.argv]
+		return cli.server
+	}),
+}))
 
 describe('versionParser', () => {
 	const testCases = [
@@ -185,7 +193,7 @@ describe('getWpNowConfigs', () => {
 })
 
 describe('getBlueprintPatch', () => {
-	it('resolves "." to the project folder and injects the helper files', async () => {
+	it('resolves "." to the project folder and injects the auto-login fix', async () => {
 		const blueprint = await getBlueprintPatch({
 			steps: [{ step: 'activatePlugin', pluginPath: '.' }, { step: 'activateTheme', themeFolderName: '.' }],
 		}, '/wordpress', '/projects/my-plugin')
@@ -194,8 +202,33 @@ describe('getBlueprintPatch', () => {
 			'/wordpress/wp-content/mu-plugins/0-fix-auto-login.php',
 			'/wordpress/wp-content/plugins/my-plugin',
 			'my-plugin',
-			'/wordpress/health-check.php',
 		])
+	})
+})
+
+describe('setHealthCheck', () => {
+	it('writes the health check file through the running playground', async () => {
+		const playground = { writeFile: vi.fn() }
+
+		await setHealthCheck({ playground })
+
+		expect(playground.writeFile).toHaveBeenCalledWith('/wordpress/health-check.php', expect.stringContaining('<?php'))
+	})
+})
+
+describe('startServer', () => {
+	const argv = process.argv
+
+	afterEach(() => { process.argv = argv })
+
+	it('sets the cli flags, starts the playground cli, then writes the health check', async () => {
+		process.argv = ['node', 'script']
+
+		const server = await startServer({ php: '8.4', port: 8499 })
+
+		expect(cli.argv).toEqual(['node', 'script', 'server', '--php=8.4', '--port=8499'])
+		expect(cli.server.playground.writeFile).toHaveBeenCalledWith('/wordpress/health-check.php', expect.stringContaining('<?php'))
+		expect(server).toBe(cli.server)
 	})
 })
 

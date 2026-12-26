@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { getFlag, getBooleanInput } from './src/common.js'
 import { getPlaywrightConfig as setPlaywrightConfig } from './src/playwright.js'
-import { setFlagsForCLI, getWpNowConfigs as setWpNowConfigs } from './src/wp-now.js'
+import { setFlagsForCLI, setHealthCheck, startServer, getWpNowConfigs as setWpNowConfigs } from './src/wp-now.js'
 
 const USE_FLAGS = process.env.USE_FLAGS ?? null
 
@@ -69,4 +69,4 @@ const getPlaywrightConfig = (function() {
 	}
 })()
 
-export { getWpNowConfigs, setFlagsForCLI, getPlaywrightConfig }
+export { getWpNowConfigs, setFlagsForCLI, setHealthCheck, startServer, getPlaywrightConfig }

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { isAbsolute, basename, dirname, join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
-import { generateServerFingerprint, rmAll, rmContents, loadJsonFile, getFlag } from './common.js'
+import { generateServerFingerprint, rmAll, rmContents, loadJsonFile } from './common.js'
 
 // https://www.php.net/supported-versions.php
 let phpVersions = [
@@ -218,7 +218,6 @@ export async function getBlueprintPatch(blueprint, serverDir, localDir) {
 	blueprint ??= {}
 	blueprint.constants ??= {}
 	blueprint.constants.PLAYGROUND_INSTANCE_FINGERPRINT = '{dynamic-per-instance}'
-	blueprint.constants.HEALTH_CHECK_DELAY = '{user-defined}'
 
 	blueprint.steps ??= []
 	blueprint.steps.forEach(step => {
@@ -240,20 +239,30 @@ export async function getBlueprintPatch(blueprint, serverDir, localDir) {
 		path: `${serverDir}/wp-content/mu-plugins/0-fix-auto-login.php`,
 		data: await readFile(join(dirname(fileURLToPath(import.meta.url)), 'php', '0-fix-auto-login.php'), 'utf8'),
 	})
-	blueprint.steps.push({
-		step: 'writeFile',
-		path: `${serverDir}/health-check.php`,
-		data: await readFile(join(dirname(fileURLToPath(import.meta.url)), 'php', 'health-check.php'), 'utf8'),
-	})
 
 	return blueprint
+}
+
+// Call this after the Playground CLI resolves. The Playground CLI and the Blueprint compiler add steps
+// (auto-mount activation, login) after ours, so a Blueprint step cannot signal that the site is ready.
+export async function setHealthCheck({ playground }, serverDir = '/wordpress') {
+	await playground.writeFile(`${serverDir}/health-check.php`, `<?php echo 'OK';`)
+}
+
+// Starts one server and marks it healthy. This is all a server script has to call.
+export async function startServer(wpNowConfig) {
+	// Imported here, not at the top, so the Playwright config does not load the Playground CLI in every worker
+	const { parseOptionsAndRunCLI } = await import('@wp-playground/cli')
+	setFlagsForCLI(wpNowConfig)
+	const server = await parseOptionsAndRunCLI()
+	await setHealthCheck(server)
+	return server
 }
 
 export async function getWpNowConfigPatch(wpNowConfig, serverDir, localDir) {
 	const playgroundFingerprint = generateServerFingerprint(wpNowConfig.port)
 	const blueprintFilename = join(os.tmpdir(), `wp-playground`, `blueprint_${playgroundFingerprint.replace(/[~]/g, '_').replace(/[.]/g, '-')}.json`)
 	wpNowConfig.blueprint.constants.PLAYGROUND_INSTANCE_FINGERPRINT = playgroundFingerprint
-	wpNowConfig.blueprint.constants.HEALTH_CHECK_DELAY = getFlag('health-check-delay') ?? process.env.HC_DELAY ?? 3
 	if (wpNowConfig?.php) {
 		wpNowConfig.blueprint.preferredVersions ??= {}
 		wpNowConfig.blueprint.preferredVersions.php ??= wpNowConfig.php

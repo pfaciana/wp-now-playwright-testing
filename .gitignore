@@ -1,7 +1,18 @@
+# LLM agents
+.agent/
+.bmad/
+.claude/
+.codex/
+.windsurf/
+
+# ignore environment settings
 .idea
 .obsidian
 .vscode
+docs/
 package-lock.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
 composer.lock
 
 # Logs

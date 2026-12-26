@@ -5,10 +5,10 @@ The purpose of this project is to quickly and easily integrate WordPress [Playgr
 ## Getting Started
 
 ```bash
-npm i -D wp-now-playwright-testing @wp-playground/cli
+npm i -D wp-now-playwright-testing @wp-playground/cli @playwright/test
 ```
 
-NOTE: Because the WordPress Playground is still very much in active development, `@wp-playground/cli` is a required dependency, rather than automatically included. This way you can define the specific version to match your project's features and compatibility needed for your project.
+NOTE: Both `@wp-playground/cli` and `@playwright/test` are required peer dependencies. Because WordPress Playground is still in active development, these are not automatically included. This allows you to pin specific versions that match your project's compatibility requirements.
 
 ## Usage
 
@@ -48,7 +48,7 @@ export default defineConfig(config)
 cross-env USE_VERSIONS=8468,8367,8266 USE_BROWSERS=chrome,firefox,safari npx playwright test -c playwright.config.js
 ```
 
-This command uses `cross-env` to set environment variables, but you can set the environment variables any way you'd like. This will spin up multiple environments at once and test them based on your project's Playwright tests. If you don't add the environment variables, it will default to just Chrome with the latest version of WordPress, and the oldest supported version of PHP. For a better understanding of the customizations via environment variables, we'll need to go over some of the basics of how this works, as seen in the next section.
+This command uses `cross-env` to set environment variables, but you can set the environment variables any way you'd like. This will spin up multiple environments at once and test them based on your project's Playwright tests. If you don't add the environment variables, it will default to just Chrome with PHP 8.4 and the latest version of WordPress (shortcode `84`, which resolves to port `8499`). For a better understanding of the customizations via environment variables, we'll need to go over some of the basics of how this works, as seen in the next section.
 
 ## How it works
 
@@ -69,7 +69,8 @@ wp-now-serve --wp=6.8 --php=8.4
 - `--php=<version>`: The version of PHP to use.
 - `--port=<port>`: The port number on which the server will listen.
 - `--wp=<version>`: The version of WordPress to use.
-- `--blueprint=<path>`: The path to a JSON file with the Blueprint steps (requires Node 20). See [Using Blueprints](https://wordpress.github.io/wordpress-playground/blueprints/) for more details.
+
+NOTE: `--blueprint` is not passed through. This project generates a Blueprint for each environment. Use `--base-blueprint` to add your own Blueprint steps, as described below.
 
 But, there is one additional optional argument (this is not supported in `@wp-playground/cli`):
 
@@ -103,7 +104,7 @@ For additional examples of how to use `--versions` shortcodes, see the `src/wp-n
 
 ### Integration with Playwright
 
-Now that you understand how to spin up multiple environments at once, we can integrate into our end-to-end testing. Everything from the last section will be done for you by passing the flags as environment variables to your Playwright test config. Both environment variables and flags work, so you can decide how you want to execute your tests. Here is the list of all env/flags available.
+Now that you understand how to spin up multiple environments at once, we can integrate into our end-to-end testing. Everything from the last section will be done for you by passing the flags as environment variables to your Playwright test config. With Playwright, use the environment variables. Playwright rejects unknown command line flags, and its worker processes do not receive them. The command line flags work with `wp-now-serve`. Here is the list of all env/flags available.
 
 | CLI Flag           | process.env.*         | Default Value                        | Description                                                        |
 |--------------------|-----------------------|--------------------------------------|--------------------------------------------------------------------|
@@ -118,7 +119,7 @@ Now that you understand how to spin up multiple environments at once, we can int
 | `--base-blueprint` | `BASE_BLUEPRINT_FILE` | `.wp-playground/blueprint.base.json` | Your custom blueprint file                                         |
 | `--server-cmd`     | `SERVER_CMD`          | `wp-now-serve-playwright`            | Command to run for the Playwright webserver                        |
 
-The command line flags are checked first, then fallback to ENV, then lastly, the default value. This project is designed to work best when most of the options are left to their default values, but it's important to note you do have the option to override things, if needed.
+With `wp-now-serve`, the command line flags are checked first, then fallback to ENV, then lastly, the default value. This project is designed to work best when most of the options are left to their default values, but it's important to note you do have the option to override things, if needed.
 
 ### Additional argument info
 
@@ -137,11 +138,29 @@ For more details on how shortcode works, see the `src/playwright.test.js` test f
 
 #### SERVER_CMD/`--server-cmd`
 
-This, again, should probably not be altered. It is the command that runs when Playwright spins up a server for testing. If you want to make your own, you'll need your custom script to accept the `process.env.WP_NOW` variable which contains the `args` for the `@wp-playground/cli` `getWpNowConfig()` function.
+This, again, should probably not be altered. It is the command that runs when Playwright spins up a server for testing. Playwright passes the settings for one server in the `process.env.WP_NOW` variable, as JSON.
+
+If you want to make your own script, this is all it needs:
+
+```js
+#!/usr/bin/env node
+import { startServer } from 'wp-now-playwright-testing'
+
+await startServer(JSON.parse(process.env.WP_NOW))
+```
+
+`startServer()` starts WordPress and then writes the `/health-check.php` file. Playwright waits for that file before it runs your tests.
+
+If you start the server yourself with `@wp-playground/cli`, you must call `setHealthCheck()` with the result of `parseOptionsAndRunCLI()`. Without it, Playwright fails with `Timed out waiting ... from config.webServer`.
 
 #### BASE_BLUEPRINT_FILE/`--base-blueprint`
 
-While you can add your own `blueprint.json` directly in the cli command
+This specifies the path to your base Blueprint file. The default is `.wp-playground/blueprint.base.json` relative to your project root. The Blueprint is processed and enhanced with:
+
+- Auto-resolution of `pluginPath: "."` to your project directory name
+- Injection of the `0-fix-auto-login.php` MU-plugin (fixes stale cookie issues)
+
+See the [WordPress Playground Blueprints documentation](https://wordpress.github.io/wordpress-playground/blueprints/) for Blueprint syntax.
 
 #### Cleanup script
 
@@ -155,7 +174,7 @@ wp-now-clean -bp -wp -pw --simulate
 |-----------------------|---------------|------------------------------------------------------------|
 | `--wordpress`, `-wp`  | `false`       | Remove outdated WordPress installations                    |
 | `--playwright`, `-pw` | `false`       | Remove outdated Playwright browser installations           |
-| `--blueprint`, `-wp`  | `false`       | Remove old blueprint.json files stored in the $TEMP dir    |
+| `--blueprint`, `-bp`  | `false`       | Remove old blueprint.json files stored in the $TEMP dir    |
 | `--all`               | `false`       | Force delete ALL directories, even if they're not outdated |
 | `--simulate`          | `false`       | Run in simulation mode without actually deleting files     |
 

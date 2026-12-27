@@ -157,3 +157,7 @@ tests/_data/cache
 
 # Stores VSCode versions used for testing VSCode extensions
 .vscode-test
+
+# Playwright test output
+playwright-report/
+test-results/

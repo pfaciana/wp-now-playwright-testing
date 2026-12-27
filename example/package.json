@@ -1,0 +1,23 @@
+{
+	"name": "wp-now-playwright-testing-example",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"serve": "wp-now-serve --auto-mount --mount=.wp-playground/render-wp-helpers:/wordpress/wp-content/plugins/render-wp-helpers",
+		"serve:env": "cross-env USE_VERSIONS=8472,8471,8372 pnpm run serve",
+		"serve:arg": "pnpm run serve --versions=8367 --debug --login",
+		"serve:playwright": "wp-now-serve-playwright",
+		"serve:playwright:env": "cross-env WP_NOW=\"{\\\"php\\\":\\\"8.4\\\"\"} wp-now-serve-playwright --login",
+		"serve:playwright:arg": "wp-now-serve-playwright --login --php=8.4",
+		"test:playwright": "cross-env USE_VERSIONS=8367 USE_FLAGS=\"--auto-mount --login --mount=.wp-playground/render-wp-helpers:/wordpress/wp-content/plugins/render-wp-helpers\" playwright test -c playwright.config.js && wp-now-clean -bp",
+		"test:playwright:clean": "run-s test:playwright clean:bp",
+		"clean:bp": "wp-now-clean -bp"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1",
+		"@wp-playground/cli": "^3.1.72",
+		"cross-env": "^7",
+		"npm-run-all": "^4.1.5",
+		"wp-now-playwright-testing": "file:.."
+	}
+}

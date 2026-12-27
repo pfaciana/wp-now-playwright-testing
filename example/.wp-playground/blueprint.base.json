@@ -4,6 +4,10 @@
 	"steps": [
 		{
 			"step": "activatePlugin",
+			"pluginPath": "render-wp-helpers"
+		},
+		{
+			"step": "activatePlugin",
 			"pluginPath": "."
 		}
 	]

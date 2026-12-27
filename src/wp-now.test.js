@@ -2,11 +2,17 @@ import { readFile, rm } from 'node:fs/promises'
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { versionParser, fetchWordPressVersions, getWpNowConfigs, getBlueprintPatch, getWpNowConfigPatch, setHealthCheck, startServer, isValidVersion, setFlagsForCLI, FALLBACK_WP_VERSIONS } from './wp-now.js'
 
-const cli = vi.hoisted(() => ({ argv: null, server: { playground: { writeFile: vi.fn() } } }))
+const cli = vi.hoisted(() => {
+	const key = Symbol('internals')
+	const server = { playground: { writeFile: vi.fn() } }
+	const running = { [key]: { cliServer: server } }
+	return { args: null, key, server, running, result: running }
+})
 vi.mock('@wp-playground/cli', () => ({
-	parseOptionsAndRunCLI: vi.fn(async () => {
-		cli.argv = [...process.argv]
-		return cli.server
+	internalsKeyForTesting: cli.key,
+	parseOptionsAndRunCLI: vi.fn(async (args) => {
+		cli.args = args
+		return cli.result
 	}),
 }))
 
@@ -349,19 +355,127 @@ describe('setHealthCheck', () => {
 	})
 })
 
+/*
+| Decision in code                      | Rows it forces                                              |
+|---------------------------------------|-------------------------------------------------------------|
+| `parseOptionsAndRunCLI(args)`         | the cli gets the arguments without `node` and the script    |
+| first argument starts with `--`       | flag first, command first, other command, short flag, none  |
+| config value is truthy, for each key  | php, wp, port, blueprint, `null`, `0`, `''`, `false`        |
+| the user already set `--key=`         | replace in place, similar name, space form, two equal flags |
+| `wpNowConfig?.`                       | `undefined`, `null`, unknown key                            |
+| `'exitCode' in result`                | `0` (falsy), `1`, no exit code                              |
+| `OWN_FLAGS` name list                 | each of the six flags, a mistyped name, upper case          |
+| `OWN_FLAGS` start and end             | one dash, no value, empty value, longer name, inside a value |
+*/
 describe('startServer', () => {
 	const argv = process.argv
 
-	afterEach(() => { process.argv = argv })
+	afterEach(() => {
+		process.argv = argv
+		cli.result = cli.running
+		vi.restoreAllMocks()
+	})
 
-	it('sets the cli flags, starts the playground cli, then writes the health check', async () => {
+	it.each([
+		// [description, user arguments, config, arguments the cli gets]
+		// Obvious use
+		['no flags and an empty config start a plain server', [], {}, ['server']],
+		['the config sets the php version', [], { php: '8.4' }, ['server', '--php=8.4']],
+		['the config sets the wordpress version', [], { wp: '6.8' }, ['server', '--wp=6.8']],
+		['the config sets the port', [], { port: 8468 }, ['server', '--port=8468']],
+		['the config sets the blueprint file', [], { blueprint: '/tmp/b.json' }, ['server', '--blueprint=/tmp/b.json']],
+		['a full config sets all four flags', [], { php: '8.4', wp: '6.8', port: 8468, blueprint: '/tmp/b.json' }, ['server', '--php=8.4', '--wp=6.8', '--port=8468', '--blueprint=/tmp/b.json']],
+		['user flags pass through to the cli', ['--auto-mount', '--login'], {}, ['server', '--auto-mount', '--login']],
+		// Overrides
+		['the config php replaces the user php in place', ['--php=7.4', '--login'], { php: '8.4' }, ['server', '--php=8.4', '--login']],
+		['the config wp replaces the user wp', ['--wp=6.5'], { wp: '6.8' }, ['server', '--wp=6.8']],
+		['the config port replaces the user port', ['--port=9400'], { port: 8468 }, ['server', '--port=8468']],
+		['the config blueprint replaces the user blueprint', ['--blueprint=mine.json'], { blueprint: '/tmp/b.json' }, ['server', '--blueprint=/tmp/b.json']],
+		['the user flag stays when the config value is null', ['--php=7.4'], { php: null }, ['server', '--php=7.4']],
+		// Edge cases
+		['the server command is not added twice', ['server', '--login'], {}, ['server', '--login']],
+		['another command becomes server', ['start'], {}, ['server']],
+		['port 0 is not passed', [], { port: 0 }, ['server']],
+		['an empty version is not passed', [], { php: '' }, ['server']],
+		['a blueprint path with a drive and a space stays one argument', [], { blueprint: 'C:/My Files/b.json' }, ['server', '--blueprint=C:/My Files/b.json']],
+		// Invalid values
+		['an undefined config starts a plain server', [], undefined, ['server']],
+		['a null config starts a plain server', [], null, ['server']],
+		['an unknown config key is ignored', [], { browser: 'chrome' }, ['server']],
+		['a false value is not passed', [], { wp: false }, ['server']],
+		['an invalid version reaches the cli, which rejects it', [], { php: 'banana' }, ['server', '--php=banana']],
+		// Hidden bugs
+		['a flag with a similar name is not replaced', ['--php-ini=memory_limit=256M'], { php: '8.4' }, ['server', '--php-ini=memory_limit=256M', '--php=8.4']],
+		['a user flag in space form stays, and the config flag comes last', ['--php', '7.4'], { php: '8.4' }, ['server', '--php', '7.4', '--php=8.4']],
+		['only the first of two equal user flags is replaced', ['--php=7.4', '--php=8.0'], { php: '8.4' }, ['server', '--php=8.4', '--php=8.0']],
+		['a second server replaces the flags of the first', ['server', '--php=8.4', '--port=8468'], { php: '8.3', port: 8367 }, ['server', '--php=8.3', '--port=8367']],
+		['a short flag in first place is lost', ['-h'], {}, ['server']],
+	])('%s', async (description, userArgs, config, expected) => {
+		process.argv = ['node', 'script', ...userArgs]
+
+		await startServer(config)
+
+		expect(cli.args).toEqual(expected)
+	})
+
+	it.each([
+		// [description, user arguments, arguments the cli gets]
+		// Obvious use: flags of this package do not reach the cli
+		['--versions is removed', ['--versions=8367,8468'], ['server']],
+		['--browsers is removed', ['--browsers=chrome,firefox'], ['server']],
+		['--local-root is removed', ['--local-root=./my-plugin'], ['server']],
+		['--base-blueprint is removed', ['--base-blueprint=mine.json'], ['server']],
+		['--server-cmd is removed', ['--server-cmd=node my-server.js'], ['server']],
+		['--wp-now is removed', ['--wp-now={"php":"8.4"}'], ['server']],
+		// Overrides: the cli flags around them stay, in the same order
+		['cli flags after it stay', ['--versions=8367', '--auto-mount', '--login'], ['server', '--auto-mount', '--login']],
+		['cli flags before it stay', ['--auto-mount', '--login', '--versions=8367'], ['server', '--auto-mount', '--login']],
+		['cli flags between two of them stay', ['--versions=8367', '--login', '--browsers=chrome'], ['server', '--login']],
+		['all six are removed at once', ['--versions=1', '--browsers=2', '--local-root=3', '--base-blueprint=4', '--server-cmd=5', '--wp-now=6'], ['server']],
+		['it works after a command name', ['serve', '--versions=8367', '--login'], ['server', '--login']],
+		// Edge cases
+		['one dash is removed too', ['-versions=8367'], ['server']],
+		['a flag without a value is removed', ['--versions', '--login'], ['server', '--login']],
+		['a flag with an empty value is removed', ['--versions='], ['server']],
+		['the same flag twice is removed twice', ['--versions=8367', '--versions=8468'], ['server']],
+		['a value with an equal sign is removed whole', ['--server-cmd=A=1 node my-server.js'], ['server']],
+		// Invalid values: the cli gets them and shows the error
+		['a mistyped flag reaches the cli', ['--versoins=8367'], ['server', '--versoins=8367']],
+		['a flag in upper case reaches the cli', ['--VERSIONS=8367'], ['server', '--VERSIONS=8367']],
+		['an unknown flag reaches the cli', ['--bogus'], ['server', '--bogus']],
+		['a value without a flag reaches the cli', ['--login', '8367'], ['server', '--login', '8367']],
+		['the space form is not supported, so its value reaches the cli', ['--login', '--versions', '8367'], ['server', '--login', '8367']],
+		// Hidden bugs
+		['a longer name that starts the same stays', ['--versions-file=a.txt'], ['server', '--versions-file=a.txt']],
+		['a longer name that ends the same stays', ['--my-versions=1'], ['server', '--my-versions=1']],
+		['--wp is not mistaken for --wp-now', ['--wp=6.8'], ['server', '--wp=6.8']],
+		['the flag name inside another value stays', ['--mount=./--versions=1:/a'], ['server', '--mount=./--versions=1:/a']],
+		['the flag name as a value stays', ['--define', 'versions=1'], ['server', '--define', 'versions=1']],
+	])('%s', async (description, userArgs, expected) => {
+		process.argv = ['node', 'script', ...userArgs]
+
+		await startServer({})
+
+		expect(cli.args).toEqual(expected)
+	})
+
+	it('writes the health check, then returns the running server', async () => {
 		process.argv = ['node', 'script']
 
-		const server = await startServer({ php: '8.4', port: 8499 })
-
-		expect(cli.argv).toEqual(['node', 'script', 'server', '--php=8.4', '--port=8499'])
+		expect(await startServer({})).toBe(cli.server)
 		expect(cli.server.playground.writeFile).toHaveBeenCalledWith('/wordpress/health-check.php', expect.stringContaining('<?php'))
-		expect(server).toBe(cli.server)
+	})
+
+	it.each([
+		['help text ends the process without an error', 0],
+		['a rejected flag ends the process with an error', 1],
+	])('%s', async (description, exitCode) => {
+		process.argv = ['node', 'script']
+		cli.result = { exitCode }
+		const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('process ended') })
+
+		await expect(startServer({})).rejects.toThrow('process ended')
+		expect(exit).toHaveBeenCalledWith(exitCode)
 	})
 })
 

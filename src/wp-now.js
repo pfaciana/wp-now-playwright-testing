@@ -253,9 +253,13 @@ export async function setHealthCheck({ playground }, serverDir = '/wordpress') {
 // Starts one server and marks it healthy. This is all a server script has to call.
 export async function startServer(wpNowConfig) {
 	// Imported here, not at the top, so the Playwright config does not load the Playground CLI in every worker
-	const { parseOptionsAndRunCLI } = await import('@wp-playground/cli')
+	const { parseOptionsAndRunCLI, internalsKeyForTesting } = await import('@wp-playground/cli')
 	setFlagsForCLI(wpNowConfig)
-	const server = await parseOptionsAndRunCLI()
+	const result = await parseOptionsAndRunCLI(process.argv.slice(2))
+	// No server is running. The CLI already printed the reason, for example a rejected flag
+	if ('exitCode' in result) process.exit(result.exitCode)
+	// ponytail: the CLI has no public access to its server here, so check this key after each CLI upgrade
+	const server = result[internalsKeyForTesting].cliServer
 	await setHealthCheck(server)
 	return server
 }
@@ -278,7 +282,11 @@ export async function getWpNowConfigPatch(wpNowConfig, serverDir, localDir) {
 	return wpNowConfig
 }
 
+// Flags of this package, not of the Playground CLI. CLI 3 rejects flags that it does not know
+const OWN_FLAGS = /^-+(versions|browsers|local-root|base-blueprint|server-cmd|wp-now)(=|$)/
+
 export function setFlagsForCLI(wpNowConfig) {
+	process.argv = process.argv.filter(arg => !OWN_FLAGS.test(arg))
 	process.argv.splice(2, process.argv[2]?.startsWith('--') ? 0 : 1, 'server')
 
 	const overrideKeys = ['php', 'wp', 'port', 'blueprint']

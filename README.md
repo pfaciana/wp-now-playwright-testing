@@ -8,7 +8,9 @@ The purpose of this project is to quickly and easily integrate WordPress [Playgr
 npm i -D wp-now-playwright-testing @wp-playground/cli @playwright/test
 ```
 
-NOTE: Both `@wp-playground/cli` and `@playwright/test` are required peer dependencies. Because WordPress Playground is still in active development, these are not automatically included. This allows you to pin specific versions that match your project's compatibility requirements.
+NOTE: Both `@wp-playground/cli` and `@playwright/test` are required peer dependencies. Because WordPress Playground is still in active development, these are not automatically included. This allows you to pin specific versions that match your project's compatibility requirements. Version 3.1.72 or newer of `@wp-playground/cli` is required.
+
+For a complete, working plugin project, see the `example/` folder.
 
 ## Usage
 
@@ -45,8 +47,10 @@ export default defineConfig(config)
 2. Run your Playwright tests with additional environment variables...
 
 ```bash
-cross-env USE_VERSIONS=8472,8471,8372 USE_BROWSERS=chrome,firefox,safari npx playwright test -c playwright.config.js
+cross-env USE_VERSIONS=8472,8471,8372 USE_BROWSERS=chrome,firefox,safari USE_FLAGS="--auto-mount" npx playwright test -c playwright.config.js
 ```
+
+NOTE: `--auto-mount` loads your plugin or theme from the current folder. Without it, your tests run on an empty WordPress site.
 
 This command uses `cross-env` to set environment variables, but you can set the environment variables any way you'd like. This will spin up multiple environments at once and test them based on your project's Playwright tests. If you don't add the environment variables, it will default to just Chrome with PHP 8.4 and the latest version of WordPress (shortcode `84`, which resolves to port `8499`). For a better understanding of the customizations via environment variables, we'll need to go over some of the basics of how this works, as seen in the next section.
 
@@ -151,7 +155,7 @@ await startServer(JSON.parse(process.env.WP_NOW))
 
 `startServer()` starts WordPress and then writes the `/health-check.php` file. Playwright waits for that file before it runs your tests.
 
-If you start the server yourself with `@wp-playground/cli`, you must call `setHealthCheck()` with the result of `parseOptionsAndRunCLI()`. Without it, Playwright fails with `Timed out waiting ... from config.webServer`.
+If you start the server yourself with `@wp-playground/cli`, you must call `setHealthCheck()` with the result of `runCLI()`. Without it, Playwright fails with `Timed out waiting ... from config.webServer`.
 
 #### BASE_BLUEPRINT_FILE/`--base-blueprint`
 
@@ -159,6 +163,24 @@ This specifies the path to your base Blueprint file. The default is `.wp-playgro
 
 - Auto-resolution of `pluginPath: "."` to your project directory name
 - Injection of the `0-fix-auto-login.php` MU-plugin (fixes stale cookie issues)
+
+If your plugin needs another plugin, activate that plugin first. This example downloads WooCommerce, and then activates your plugin:
+
+```json
+{
+	"login": true,
+	"steps": [
+		{
+			"step": "installPlugin",
+			"pluginData": { "resource": "wordpress.org/plugins", "slug": "woocommerce" },
+			"options": { "activate": true }
+		},
+		{ "step": "activatePlugin", "pluginPath": "." }
+	]
+}
+```
+
+If the other plugin is a local folder, load it with `--mount` and use `activatePlugin` with its folder name. The `example/` folder shows this.
 
 See the [WordPress Playground Blueprints documentation](https://wordpress.github.io/wordpress-playground/blueprints/) for Blueprint syntax.
 
@@ -187,9 +209,9 @@ You may want to run simulation mode `--simulate` first, to see what will actuall
 ```json
 {
 	"scripts": {
-		"serve": "wp-now-serve",
-		"serve:env": "cross-env USE_VERSIONS=8472,8471,8372 wp-now-serve",
-		"serve:args": "wp-now-serve --versions=8472,8471,8372"
+		"serve": "wp-now-serve --auto-mount",
+		"serve:env": "cross-env USE_VERSIONS=8472,8471,8372 wp-now-serve --auto-mount",
+		"serve:args": "wp-now-serve --versions=8472,8471,8372 --auto-mount"
 	}
 }
 ```
@@ -286,7 +308,7 @@ npx wp-now-playwright-testing clean -wp -pw -bp --simulate
 Install package
 
 ```bash
-npm i -D wp-now-playwright-testing
+npm i -D wp-now-playwright-testing @wp-playground/cli @playwright/test
 ```
 
 Call from your Playwright config

@@ -202,7 +202,7 @@ describe('getWpNowConfigs', () => {
 /*
 Which PHP versions can a shortcode use? The list comes from @php-wasm/universal, which matches the installed
 Playground CLI. If that package does not load, the fallback list applies. It must hold only versions that
-Playground CLI 1.x can run.
+Playground CLI 3 can run.
 
 | Decision in code            | Rows                                                         |
 |-----------------------------|--------------------------------------------------------------|
@@ -231,9 +231,9 @@ describe('supported php versions', () => {
 		// Edge cases: the two ends of the fallback list
 		'fallback starts at php 7.4': [notInstalled, '74', '7.4'],
 		'fallback has no php 7.3': [notInstalled, '73', undefined],
-		'fallback has no php 8.5, playground cli 1.x cannot run it': [notInstalled, '85', undefined],
-		'fallback has no php 8.6, playground cli 1.x cannot run it': [notInstalled, '86', undefined],
-		'fallback also checks the php of a full shortcode': [notInstalled, '8568', undefined],
+		'fallback ends at php 8.5': [notInstalled, '85', '8.5'],
+		'fallback has no php 8.6, playground cli 3 cannot run it': [notInstalled, '86', undefined],
+		'fallback also checks the php of a full shortcode': [notInstalled, '8668', undefined],
 
 		// Invalid values: a package list that is not usable
 		'empty package list uses the fallback': [packageList([]), '84', '8.4'],
@@ -246,7 +246,7 @@ describe('supported php versions', () => {
 		'read-only package list works': [packageList(Object.freeze(['8.5', '8.4'])), '84', '8.4'],
 		'unsorted package list works': [packageList(['7.4', '8.5', '8.0']), '80', '8.0'],
 		'package without the list uses the fallback': [() => ({}), '84', '8.4'],
-		'empty package list does not allow php 8.5': [packageList([]), '85', undefined],
+		'empty package list does not allow php 8.6': [packageList([]), '86', undefined],
 		'numbers in the package list do not match': [packageList([8.4]), '84', undefined],
 	}
 

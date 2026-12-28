@@ -6,7 +6,7 @@ import { writeFile, readFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { generateServerFingerprint, rmAll, rmContents, loadJsonFile } from './common.js'
 
 // Fallback list, used only when `@php-wasm/universal` is not installed.
-// Add a version only if the Playground CLI can run it. The newest PHP in CLI 1.x is 8.4.
+// Add a version only if the Playground CLI can run it. The newest PHP in CLI 3 is 8.5.
 // https://www.php.net/supported-versions.php
 let phpVersions = [
 	'7.4', // 2019 - 2022
@@ -15,6 +15,7 @@ let phpVersions = [
 	'8.2', // 2022 - 2026
 	'8.3', // 2023 - 2027
 	'8.4', // 2024 - 2028
+	'8.5', // 2025 - 2029
 ]
 try {
 	const { SupportedPHPVersionsList } = await import('@php-wasm/universal')
@@ -299,15 +300,6 @@ export function setFlagsForCLI(wpNowConfig) {
 		}
 	})
 }
-
-/*
-84-68
-83-67
-82-66 *
-81-65
-80-60
-74-59
-*/
 
 export async function rmWpPlaygroundTempDir(dryRun = false) {
 	const wpPlaygroundDir = join(os.tmpdir(), 'wp-playground')

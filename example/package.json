@@ -8,7 +8,7 @@
 		"serve:arg": "pnpm run serve --versions=8367 --debug --login",
 		"serve:xdebug": "pnpm run serve --versions=8367 --xdebug",
 		"serve:playwright": "wp-now-serve-playwright",
-		"serve:playwright:env": "cross-env WP_NOW=\"{\\\"php\\\":\\\"8.4\\\"\"} wp-now-serve-playwright --login",
+		"serve:playwright:env": "cross-env WP_NOW=\"{\\\"php\\\":\\\"8.4\\\"}\" wp-now-serve-playwright --login",
 		"serve:playwright:arg": "wp-now-serve-playwright --login --php=8.4",
 		"test:playwright": "cross-env USE_VERSIONS=8367 USE_FLAGS=\"--auto-mount --login --mount=.wp-playground/render-wp-helpers:/wordpress/wp-content/plugins/render-wp-helpers\" playwright test -c playwright.config.js && wp-now-clean -bp",
 		"test:playwright:clean": "run-s test:playwright clean:bp",

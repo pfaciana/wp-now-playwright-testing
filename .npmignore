@@ -80,7 +80,7 @@ config/secrets.*
 
 # Testing
 spec/
-tests/
+/tests/
 tests/_data/cache/
 
 # Local Databases

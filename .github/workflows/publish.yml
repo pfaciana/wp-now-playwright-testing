@@ -119,4 +119,4 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
 
       - name: Publish to NPM
-        run: npm publish
+        run: npm stage publish
